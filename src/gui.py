@@ -1,19 +1,24 @@
 import tkinter as tk
+import os
+import queue
+import threading
 from tkinter import messagebox
 
 from .game import Game
+from .bot import Bot
+from .ai_bot import AIBot
 
-DEFAULT_PLAYERS = ["", ""]
+DEFAULT_PLAYERS = ["Player 1", "Player 2"]
 MAX_PLAYERS = 10
 CARDS_PER_PLAYER = 8
 
 # Color palette
-BG = "#0B1020"
-PANEL = "#141E32"
-PANEL_LIGHT = "#1C2943"
-BORDER = "#293854"
+BG = "#0C1B19"
+PANEL = "#142E28"
+PANEL_LIGHT = "#203D34"
+BORDER = "#355549"
 TEXT = "#F7F9FF"
-MUTED = "#A2B1CE"
+MUTED = "#A9BEB0"
 GOLD = "#F8BE60"
 GREEN = "#7CE7A5"
 
@@ -25,15 +30,80 @@ CARD_COLORS = {
 }
 
 
+
+class PlayingCard(tk.Canvas):
+    """Vector card artwork, sized in pixels so long labels never clip."""
+    def __init__(self, parent, card=None, command=None, large=False, playable=False):
+        self.w, self.h = (150, 204) if large else (100, 140)
+        super().__init__(parent, width=self.w + 10, height=self.h + 10,
+                         bg=parent.cget("bg"), highlightthickness=0,
+                         takefocus=bool(command), cursor="hand2" if command else "")
+        self.command = command
+        self.paint(card, playable=playable)
+        self.bind("<Button-1>", self.activate)
+        self.bind("<Return>", self.activate)
+        self.bind("<space>", self.activate)
+        self.bind("<Enter>", lambda event: self.itemconfigure("edge", outline=GOLD))
+        self.bind("<Leave>", lambda event: self.itemconfigure("edge", outline=self.edge))
+        self.bind("<FocusIn>", lambda event: self.itemconfigure("edge", outline=GOLD))
+        self.bind("<FocusOut>", lambda event: self.itemconfigure("edge", outline=self.edge))
+
+    def activate(self, event=None):
+        if self.command:
+            self.command()
+
+    def rounded(self, x1, y1, x2, y2, radius=12, **options):
+        points = [x1+radius,y1,x2-radius,y1,x2,y1,x2,y1+radius,
+                  x2,y2-radius,x2,y2,x2-radius,y2,x1+radius,y2,
+                  x1,y2,x1,y2-radius,x1,y1+radius,x1,y1]
+        return self.create_polygon(points, smooth=True, splinesteps=24, **options)
+
+    def paint(self, card=None, active_color=None, playable=False):
+        self.delete("all")
+        w, h = self.w, self.h
+        self.edge = GOLD if playable else "#E5E4DA"
+        self.rounded(8, 9, w+7, h+7, fill="#071510", outline="")
+        self.rounded(3, 3, w+2, h+2, fill="#FAF8EF", outline=self.edge, width=3, tags="edge")
+        color = CARD_COLORS.get(card.color, "#243746") if card else "#243746"
+        self.rounded(9, 9, w-4, h-4, radius=9, fill=color, outline="")
+        self.create_oval(17, h*.23, w-12, h*.79, fill="#FAF8EF", outline="")
+        if card is None:
+            symbol, label = "S", "SWINTUS"
+            for y in range(20, int(h*.22), 9):
+                self.create_line(18, y, w-14, y, fill="#587165")
+        else:
+            symbol = {"reverse": "⇄", "snorer": "Zz", "grab": "+3", "color_change": "+"}.get(card.value, str(card.value))
+            label = {"color_change": "COLOR CHANGE"}.get(card.value, str(card.value).upper())
+            if isinstance(card.value, int):
+                label = card.color.upper()
+            corner = str(card.value) if isinstance(card.value, int) else symbol
+            self.create_text(16, 17, text=corner, anchor="nw", fill="#FAF8EF", font=("Arial", 12, "bold"))
+            if card.value == "color_change":
+                for index, shade in enumerate(CARD_COLORS.values()):
+                    self.create_arc(20, h*.29, w-15, h*.73, start=index*90,
+                                    extent=90, fill=shade, outline="#FAF8EF", width=2)
+                symbol = ""
+        self.create_text(w/2, h*.5, text=symbol, fill=color,
+                         font=("Arial", 44 if w > 100 else 32, "bold"))
+        self.create_text(w/2, h*.84, text=label, fill="#FFFFFF",
+                         font=("Arial", 10 if w > 100 else 8, "bold"))
+        if active_color and active_color.upper() != label:
+            self.create_text(w/2, h*.93, text=active_color.upper(),
+                             fill="#FFFFFF", font=("Arial", 9, "bold"))
+
+
 class SwintusGUI:
     def __init__(self, root):
         self.root = root
         self.root.title("SWINTUS | Card Game")
         self.root.geometry("1120x800")
-        self.root.minsize(900, 690)
+        self.root.minsize(900, 800)
         self.root.configure(bg=BG)
 
         self.player_vars = [tk.StringVar(value=name) for name in DEFAULT_PLAYERS]
+        self.mode = tk.StringVar(value="PvP")
+        self.bot_busy = False
+        self.bot_job = None
         self.game = None
         self.game_over = False
         self.screen = None
@@ -67,6 +137,10 @@ class SwintusGUI:
 
     def _show_setup(self):
         """Player setup. More players means more entries, not new GUI code."""
+        if self.bot_job is not None:
+            self.root.after_cancel(self.bot_job)
+            self.bot_job = None
+        self.bot_busy = False
         self._clear_screen()
 
         tk.Label(
@@ -91,6 +165,16 @@ class SwintusGUI:
             bg=PANEL, fg=MUTED, font=("Arial", 11),
         ).pack(anchor="w", pady=(0, 16))
 
+        modes = tk.Frame(panel, bg=PANEL)
+        modes.pack(anchor="w", pady=(0, 12))
+        for value, label in (("PvP", "Local players"), ("PvE", "Algorithmic bot"),
+                             ("PvAI", "AI opponent")):
+            tk.Radiobutton(modes, text=label, value=value, variable=self.mode,
+                           bg=PANEL, fg=TEXT, selectcolor=PANEL_LIGHT,
+                           activebackground=PANEL, activeforeground=TEXT,
+                           font=("Arial", 11)).pack(side="left", padx=(0, 18))
+        tk.Label(panel, text="Bot modes: first player is human; others are opponents.",
+                 bg=PANEL, fg=MUTED).pack(anchor="w", pady=(0, 8))
         entry_area = tk.Frame(panel, bg=PANEL)
         entry_area.pack(fill="both", expand=True)
 
@@ -162,12 +246,17 @@ class SwintusGUI:
             messagebox.showwarning("Player names", "Please use different names for each player.")
             return
 
+        if self.mode.get() == "PvAI" and not all(
+            os.environ.get(key, "").strip() for key in ("GROQ_API_KEY", "GROQ_MODEL")
+        ):
+            messagebox.showwarning("AI setup", "Set GROQ_API_KEY and GROQ_MODEL before starting AI mode. See README.")
+            return
         self.game = Game()
-        for name in names:
-            self.game.add_player(name)
+        for index, name in enumerate(names):
+            self.game.add_player(name, is_bot=self.mode.get() == "PvE" and index > 0,
+                                 is_ai=self.mode.get() == "PvAI" and index > 0)
 
-        # The current project deck has 40 cards. For larger groups, combine
-        # enough 40-card sets to deal 8 per player and start the discard pile.
+        # For larger groups, combine enough deck sets to deal 8 per player and start the discard pile.
         cards_needed = len(names) * CARDS_PER_PLAYER + 1
         while len(self.game.deck.cards) < cards_needed:
             self.game.deck.create_deck()
@@ -221,10 +310,7 @@ class SwintusGUI:
         middle.pack(expand=True)
         draw_section = tk.Frame(middle, bg=PANEL)
         draw_section.pack(side="left", padx=20)
-        self.draw_button = self._button(
-            draw_section, "SWINTUS\n\nDRAW CARD", self.draw_card,
-            bg="#304366", fg=TEXT, width=12, height=5,
-        )
+        self.draw_button = PlayingCard(draw_section, command=self.draw_card, large=True)
         self.draw_button.pack()
         tk.Label(
             draw_section, text="DRAW PILE", bg=PANEL, fg=MUTED,
@@ -233,16 +319,18 @@ class SwintusGUI:
 
         discard_section = tk.Frame(middle, bg=PANEL)
         discard_section.pack(side="left", padx=20)
-        self.discard_label = tk.Label(
-            discard_section, text="", bg=PANEL_LIGHT, fg=TEXT,
-            font=("Arial", 26, "bold"), width=10, height=4,
-            relief="flat",
-        )
+        self.discard_label = PlayingCard(discard_section, large=True)
         self.discard_label.pack()
         tk.Label(
             discard_section, text="DISCARD PILE", bg=PANEL, fg=MUTED,
             font=("Arial", 10, "bold"),
         ).pack(pady=(8, 0))
+
+        self.active_color_label = tk.Label(
+            table, text="", bg=PANEL_LIGHT, fg=TEXT,
+            font=("Arial", 11, "bold"), padx=16, pady=6,
+        )
+        self.active_color_label.pack(pady=(8, 0))
 
         self.status_label = tk.Label(
             table, text="", bg=PANEL, fg=GREEN,
@@ -259,7 +347,7 @@ class SwintusGUI:
         self.hand_title.pack(anchor="w", pady=(0, 10))
 
         self.hand_canvas = tk.Canvas(
-            hand_panel, bg=PANEL, height=102,
+            hand_panel, bg=PANEL, height=156,
             highlightthickness=0, bd=0,
         )
         self.hand_canvas.pack(fill="x")
@@ -322,12 +410,12 @@ class SwintusGUI:
         current = self.game.get_current_player()
         top_card = self.game.discard_pile[-1]
         self._draw_player_tiles()
-
-        card_bg = CARD_COLORS.get(top_card.color, PANEL_LIGHT)
-        card_fg = BG if top_card.color == "yellow" else TEXT
-        self.discard_label.config(
-            text=f"{top_card.value}\n{top_card.color.upper()}",
-            bg=card_bg, fg=card_fg,
+        self.discard_label.paint(top_card, active_color=self.game.active_color)
+        active_color = self.game.active_color
+        self.active_color_label.config(
+            text=f"{'CHOSEN COLOR' if top_card.value == 'color_change' else 'ACTIVE COLOR'}: {active_color.upper()}",
+            bg=CARD_COLORS.get(active_color, PANEL_LIGHT),
+            fg=BG if active_color == "yellow" else TEXT,
         )
         self.hand_title.config(
             text=f"{current.name}'s hand  •  {len(current.hand)} cards"
@@ -335,39 +423,130 @@ class SwintusGUI:
 
         for child in self.hand_content.winfo_children():
             child.destroy()
-        for card in current.hand:
-            playable = not self.game_over and card.can_play_on(top_card)
-            card_bg = CARD_COLORS.get(card.color, PANEL_LIGHT)
-            card_fg = BG if card.color == "yellow" else TEXT
-            card_text = f"{card.value}\n{card.color.upper()}"
-            tile = self._button(
-                    self.hand_content,
-                    card_text,
-                    lambda chosen=card: self.play_card(chosen),
-                    bg=card_bg,
-                    fg=card_fg,
-                    activeforeground=card_fg,
-                    width=8,
-                    height=2,
-                    font=("Arial", 13, "bold"),
-                    highlightthickness=2 if playable else 0,
-                    highlightbackground=GOLD if playable else BORDER,
-                )
-            if self.game_over:
-                    tile.config(state="disabled")
+        for card in ([] if isinstance(current, Bot) else current.hand):
+            playable = not self.game_over and self.game.can_play_card(card)
+            tile = PlayingCard(
+                self.hand_content, card=card, playable=playable,
+                command=(lambda chosen=card: self.play_card(chosen)) if playable else None,
+            )
             tile.pack(side="left", padx=(0, 9), pady=4)
 
         self.hand_canvas.xview_moveto(0)
-        self.draw_button.config(state="disabled" if self.game_over else "normal")
+        self.draw_button.command = (
+            self.draw_card if not self.game_over and not isinstance(current, Bot) else None
+        )
         self.status_label.config(
-            text=notice or f"{current.name}'s turn — choose a matching card or draw"
+            text=notice or f"{current.name}'s turn — choose a matching card or draw a card"
         )
 
+        if isinstance(current, Bot) and not self.game_over and self.bot_job is None and not self.bot_busy:
+            self.status_label.config(text=f"{current.name} is thinking...")
+            self.bot_job = self.root.after(700, self._bot_turn)
+
+    def _bot_turn(self):
+        self.bot_job = None
+        if self.game_over or not isinstance(self.game.get_current_player(), Bot):
+            return
+        game = self.game
+        player = game.get_current_player()
+        self.bot_busy = True
+        results = queue.Queue()
+
+        def run_turn():
+            try:
+                results.put((game.take_turn(), None))
+            except Exception:
+                results.put((None, "The bot turn failed. Start a new game."))
+
+        def poll():
+            if self.game is not game or not self.screen.winfo_exists():
+                return
+            try:
+                notice, error = results.get_nowait()
+            except queue.Empty:
+                self.bot_job = self.root.after(100, poll)
+                return
+            self.bot_job = None
+            self.bot_busy = False
+            if error:
+                self.game_over = True
+                self.refresh_gui(error)
+                return
+            if isinstance(player, AIBot) and player.last_error:
+                notice += " | " + player.last_error
+            winner = game.has_winner()
+            if winner:
+                self._finish_game(winner)
+            else:
+                self.refresh_gui(notice)
+
+        threading.Thread(target=run_turn, daemon=True).start()
+        self.bot_job = self.root.after(100, poll)
+
+    def _finish_game(self, winner):
+        self.game_over = True
+        if self.bot_job is not None:
+            self.root.after_cancel(self.bot_job)
+            self.bot_job = None
+        self.refresh_gui(f"{winner.name} wins! Congratulations!")
+        if messagebox.askyesno(
+            "Game over", f"{winner.name} wins!\n\nWould you like to play again?",
+            parent=self.root,
+        ):
+            self._start_game()
+
+    def _choose_color(self):
+        selected = {"color": None}
+
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Color Change")
+        dialog.configure(bg=PANEL)
+        dialog.resizable(False, False)
+        dialog.transient(self.root)
+        dialog.grab_set()
+
+        tk.Label(
+            dialog,
+            text="Choose the next color",
+            bg=PANEL,
+            fg=TEXT,
+            font=("Arial", 16, "bold"),
+        ).pack(padx=25, pady=(20, 12))
+
+        buttons = tk.Frame(dialog, bg=PANEL)
+        buttons.pack(padx=20, pady=(0, 20))
+
+        for color, bg_color in CARD_COLORS.items():
+
+            def select(chosen=color):
+                selected["color"] = chosen
+                dialog.destroy()
+
+            self._button(
+                buttons,
+                color.upper(),
+                select,
+                bg=bg_color,
+                fg=BG if color == "yellow" else TEXT,
+                width=10,
+            ).pack(side="left", padx=5)
+
+        self.root.wait_window(dialog)
+        return selected["color"]
+
+
     def play_card(self, card):
-        if self.game_over:
+        if self.game_over or isinstance(self.game.get_current_player(), Bot):
             return
         player = self.game.get_current_player()
-        if not self.game.play_card(player, card):
+        chosen_color = None
+        if card.value == "color_change":
+            chosen_color = self._choose_color()
+
+            # Player closed the popup without selecting
+            if chosen_color is None:
+                return
+        if not self.game.play_card(player, card, chosen_color=chosen_color):
             messagebox.showinfo(
                 "Invalid move", "Choose a card matching the color or number."
             )
@@ -375,20 +554,18 @@ class SwintusGUI:
 
         winner = self.game.has_winner()
         if winner:
-            self.game_over = True
-            self.refresh_gui(f"{winner.name} wins! Congratulations!")
-            messagebox.showinfo("Game over", f"{winner.name} wins!")
+            self._finish_game(winner)
             return
 
         self.game.next_player()
         self.refresh_gui()
 
     def draw_card(self):
-        if self.game_over:
+        if self.game_over or isinstance(self.game.get_current_player(), Bot):
             return
         player = self.game.get_current_player()
         top_card = self.game.discard_pile[-1]
-        if player.get_playable_cards(top_card):
+        if any(self.game.can_play_card(card) for card in player.hand):
             messagebox.showinfo(
                 "Playable cards", "You already have a matching card. Play it first!"
             )
@@ -401,7 +578,7 @@ class SwintusGUI:
             self.refresh_gui("No cards left to draw. Turn passed.")
             return
 
-        if drawn.can_play_on(top_card):
+        if self.game.can_play_card(drawn):
             self.refresh_gui(f"{player.name} drew a playable card — you can play it now!")
         else:
             self.game.next_player()

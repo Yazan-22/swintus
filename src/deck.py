@@ -2,7 +2,9 @@ import random
 from .card import Card
 
 SPECIAL_CARDS = [
+    {"value": "grab", "number_per_color": 1},
     {"value":"reverse", "number_per_color":1},
+    {"value": "snorer", "number_per_color": 1}
 ]
 
 class Deck:
@@ -24,11 +26,9 @@ class Deck:
                 for _ in range(special_card["number_per_color"]):
                     card = Card(color,special_card["value"] )
                     self.add_card(card)
-
-        #print([card for card in self.cards if card.value =='reverse'])
-        
-            
-        # addd reverse card         
+        for _ in range(4):
+            self.add_card(Card("wild", "color_change"))
+ 
     
     def shuffle(self):
         random.shuffle(self.cards)  

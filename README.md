@@ -325,34 +325,64 @@ The winner can receive points based on the value of the cards remaining in the o
 ---
 # Current Implementation
 
+- Tkinter GUI with local PvP, algorithmic PvE, and LLM-powered PvAI modes.
+- 56-card deck: 40 numbers, four each of Reverse, Snorer, Grab, and Color Change.
+- Eight cards per player; opening discard is always a number.
+- Grab draws up to three available cards for the next player without skipping.
+- Automatic bot turns, hidden bot hands, private draws, and a chosen-color indicator.
+- Replay prompt starts a fresh round with the same players and mode.
+- API move validation, 20-second network timeout, background calls, and visible
+  algorithmic fallback on API errors or invalid responses.
+- Interception, reaction/silence cards, scoring, and Swintus announcements are not implemented.
 
-The current MVP includes:
-```text
-Object-oriented design using Card, Deck, Player, and Game classes.
-
-A 40-card deck with four colors and numbers from 0 to 9.
-
-Shuffling and dealing 8 cards to each player.
-
-A discard pile and a draw pile.
-
-Playing cards that match by color or number.
-
-Drawing a card when no playable card is available.
-
-Switching turns between two local players.
-
-Detecting the winner when a player's hand becomes empty.
-
-A graphical interface built with Tkinter.
-
-Unit tests for the core game logic.
-```
-Note: Special cards, scoring, the "Swintus!" announcement, and interception are not implemented in the current MVP.
----
 # How to Run
-Open a terminal in the project root directory.
-Run the game: python -m src.main
+
+Use Python 3.14 with Tkinter installed. From the project root:
+
+```powershell
+python -m src.main
+```
+
+Select Local players (PvP), Algorithmic bot (PvE), or AI opponent (PvAI).
+The first player is human in either bot mode; all remaining players are opponents.
+Install the configuration dependency with `python -m pip install python-dotenv`.
+HTTPS requests use the standard library urllib module.
+
+## AI opponent setup
+
+Set these in the same PowerShell terminal before launching:
+
+```powershell
+$env:GROQ_API_KEY = "your-api-key"
+$env:GROQ_MODEL = "your-groq-model-id"
+python -m src.main
+```
+
+Use an API model available to your account that supports Chat Completions and
+JSON object responses. A Groq account with available quota and an internet connection are needed.
+Keys are read from environment variables; never put them into source files or
+commit them. The app loads `.env` from the project root at startup. Values in that file override
+existing terminal variables. You can put `GROQ_API_KEY=...` and `GROQ_MODEL=...`
+on separate lines in that file.
+
+The AI receives its own hand, legal card indices, the top card, active color,
+turn direction, and public player card counts. It does not receive opponents'
+hands. It returns a card index and chosen color as JSON. All moves are validated
+locally. If a request fails or is invalid, the status message explicitly says
+that the algorithmic fallback was used. A fallback is not a successful LLM demo.
+
+## Testing and demo checklist
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Offline API tests use mocked responses and do not spend API credits.
+Before submission, run on Python 3.14, launch the GUI, select PvAI, and confirm
+an AI turn completes without the fallback warning. Also check PvP, PvE, wild
+color selection, and the replay prompt. Live API access must be verified locally
+with your own credentials; passing offline tests does not establish connectivity.
+
 ---
 #  Game Flow
 
@@ -397,3 +427,6 @@ The complete game loop is:
 ```
 
 ---
+
+Groq API endpoint: https://api.groq.com/openai/v1/chat/completions.
+Choose a model available in your Groq console that supports JSON object responses.
