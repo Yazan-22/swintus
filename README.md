@@ -345,6 +345,14 @@ python -m src.main
 
 Select Local players (PvP), Algorithmic bot (PvE), or AI opponent (PvAI).
 The first player is human in either bot mode; all remaining players are opponents.
+
+Selecting a difficulty switches to Algorithmic bot and applies to all opponents.
+These levels work offline.
+
+- **Easy** picks a random legal move and wild color.
+- **Medium** (default) saves wilds, favors skips and grabs, and prefers common colors.
+- **Hard** considers turn direction and opponent hand sizes, tries to keep players
+  with one or two cards from winning, and plans follow-up moves.
 Install the configuration dependency with `python -m pip install python-dotenv`.
 HTTPS requests use the standard library urllib module.
 

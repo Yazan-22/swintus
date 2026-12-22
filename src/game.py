@@ -37,8 +37,8 @@ class Game:
 
         self.skip_next = False
 
-    def add_player(self, name, is_bot=False, is_ai=False):
-        player = AIBot(name) if is_ai else Bot(name) if is_bot else Player(name)
+    def add_player(self, name, is_bot=False, is_ai=False, difficulty="Medium"):
+        player = AIBot(name) if is_ai else Bot(name, difficulty) if is_bot else Player(name)
         self.players.append(player)
 
     def deal_cards(self, cards_per_player=8):

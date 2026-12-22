@@ -5,7 +5,7 @@ import threading
 from tkinter import messagebox
 
 from .game import Game
-from .bot import Bot
+from .bot import Bot, DIFFICULTIES
 from .ai_bot import AIBot
 
 DEFAULT_PLAYERS = ["Player 1", "Player 2"]
@@ -102,6 +102,7 @@ class SwintusGUI:
 
         self.player_vars = [tk.StringVar(value=name) for name in DEFAULT_PLAYERS]
         self.mode = tk.StringVar(value="PvP")
+        self.difficulty = tk.StringVar(value="Medium")
         self.bot_busy = False
         self.bot_job = None
         self.game = None
@@ -175,6 +176,14 @@ class SwintusGUI:
                            font=("Arial", 11)).pack(side="left", padx=(0, 18))
         tk.Label(panel, text="Bot modes: first player is human; others are opponents.",
                  bg=PANEL, fg=MUTED).pack(anchor="w", pady=(0, 8))
+        levels = tk.Frame(panel, bg=PANEL)
+        levels.pack(anchor="w", pady=(0, 10))
+        tk.Label(levels, text="Algorithmic bot", bg=PANEL, fg=GOLD).pack(side="left")
+        for level in DIFFICULTIES:
+            tk.Radiobutton(levels, text=level, value=level, variable=self.difficulty,
+                           command=lambda: self.mode.set("PvE"), bg=PANEL, fg=TEXT,
+                           selectcolor=PANEL_LIGHT, activebackground=PANEL,
+                           activeforeground=TEXT).pack(side="left")
         entry_area = tk.Frame(panel, bg=PANEL)
         entry_area.pack(fill="both", expand=True)
 
@@ -254,7 +263,8 @@ class SwintusGUI:
         self.game = Game()
         for index, name in enumerate(names):
             self.game.add_player(name, is_bot=self.mode.get() == "PvE" and index > 0,
-                                 is_ai=self.mode.get() == "PvAI" and index > 0)
+                                 is_ai=self.mode.get() == "PvAI" and index > 0,
+                                 difficulty=self.difficulty.get())
 
         # For larger groups, combine enough deck sets to deal 8 per player and start the discard pile.
         cards_needed = len(names) * CARDS_PER_PLAYER + 1

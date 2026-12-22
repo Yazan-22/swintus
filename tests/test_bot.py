@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from src.bot import Bot
 from src.card import Card
 from src.game import Game
@@ -13,6 +14,33 @@ class TestBot(unittest.TestCase):
         self.game.players[1].add_card(Card("green", 2))
         self.game.discard_pile = [Card("red", 5)]
         self.game.active_color = "red"
+
+    @patch("src.bot.random.choice", side_effect=lambda choices: choices[-1])
+    def test_easy_randomizes_only_legal_moves(self, choice):
+        bot = Bot("Easy", "Easy")
+        bot.hand = [Card("red", 1), Card("blue", 5), Card("green", 3)]
+        self.assertIs(bot.choose_card(self.game), bot.hand[1])
+        choice.assert_called_once_with(bot.hand[:2])
+        self.assertEqual(bot.choose_color(), "yellow")
+
+    def test_hard_reverses_away_from_near_winner(self):
+        self.game.add_player("Other")
+        self.game.players[2].hand = [Card("green", i) for i in range(5)]
+        number, reverse = Card("red", 1), Card("red", "reverse")
+        self.bot.hand = [number, reverse]
+        self.assertIs(self.bot.choose_card(self.game), number)
+        self.bot.difficulty = "Hard"
+        self.assertIs(self.bot.choose_card(self.game), reverse)
+        self.game.dir = -1
+        self.assertIs(self.bot.choose_card(self.game), number)
+
+    def test_hard_sets_up_an_extra_turn(self):
+        self.bot.difficulty = "Hard"
+        grab, skip = Card("red", "grab"), Card("red", "snorer")
+        self.bot.hand = [grab, skip]
+        self.game.take_turn()
+        self.assertIs(self.game.get_current_player(), self.bot)
+        self.assertEqual(self.bot.hand, [grab])
 
     def test_saves_wild_and_prefers_common_color(self):
         red = Card("red", 7)
