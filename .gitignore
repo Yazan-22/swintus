@@ -4,3 +4,7 @@ __pycache__/
 .vscode/
 .env
 .env.*
+.coverage
+.coverage.*
+.pytest_cache/
+htmlcov/

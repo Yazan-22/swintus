@@ -398,9 +398,20 @@ that the algorithmic fallback was used. A fallback is not a successful LLM demo.
 
 ## Testing and demo checklist
 
+[Game checks](https://github.com/Yazan-22/swintus/actions/workflows/tests.yml)
+runs Ruff and pytest on Windows with Python 3.14 for pushes and pull requests.
+
 ```powershell
-python -m unittest discover -s tests -v
+python -m pip install --group test
+python -m ruff check --select E9,F63,F7,F82 src tests
+python -m pytest
 ```
+
+With pip older than 25.1, install the tools with `python -m pip install pytest pytest-cov ruff`.
+Pytest runs the existing unittest suite and the headless GUI tests. It reports
+statement coverage for all of `src` and fails below 50%. For a line-by-line
+report run `python -m coverage html` after testing and open `htmlcov/index.html`.
+The GUI tests replace Tk widgets and dialogs, so check the layout manually.
 
 Offline API tests use mocked responses and do not spend API credits.
 Before submission, run on Python 3.14, launch the GUI, select PvAI, and confirm

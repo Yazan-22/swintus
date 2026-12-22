@@ -1,0 +1,19 @@
+name: Game checks
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --group test python-dotenv
+      - run: python -m ruff check --select E9,F63,F7,F82 src tests
+      - run: python -m pytest
