@@ -79,7 +79,9 @@ def test_draw_play_and_record_win_once(app):
     assert app.game_over
     gui.play_sound.assert_called_with(app.root, "win")
     app._finish_game(second)
-    gui.save_result.assert_called_once_with(["Player 1", "Player 2"], "Player 2", "PvP")
+    gui.save_result.assert_called_once_with(["Player 1", "Player 2"], "Player 2", "PvP",
+                                            replay=game.replay)
+    assert game.replay[-1]["counts"] == [1, 0]
 
 
 def test_cancel_wild_preserves_hand_and_turn(app, monkeypatch):

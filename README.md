@@ -360,6 +360,13 @@ Results are grouped by exact player name across modes, including bots. Use disti
 names to track different opponents. History stays on this computer in
 `~/.swintus/history.jsonl`. Leaving a round early does not count.
 
+To watch a completed round, open **Statistics**, select a game and click
+**Replay selected game**. Use Previous and Next to step through moves or
+Play and Pause to watch at 0.5x to 4x speed. Play at the end starts over.
+Each new result includes the public discard, active color, direction, deck
+size and hand counts after each action. Drawn cards stay private. Older
+results still count toward statistics and have no replay.
+
 Choose **Tutorial** on the setup screen for a seven-step practice round.
 Click cards, draw, skip the coach and choose a wild color. You can retry
 mistakes, restart or return to setup at any time. Practice never affects statistics.

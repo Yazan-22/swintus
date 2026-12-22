@@ -15,6 +15,17 @@ class Game:
         self.discard_pile = []
         self.skip_next = False
         self.active_color = None
+        self.replay = []
+        self.recording = False
+
+    def _record(self, action):
+        if not self.recording:
+            return
+        top = self.discard_pile[-1]
+        self.replay.append(dict(action=action, top=[top.color, top.value],
+                                color=self.active_color, direction=self.dir,
+                                deck=len(self.deck.cards),
+                                counts=[len(p.hand) for p in self.players]))
     
     def _reverse_players_order(self):
         self.dir *= -1 # reverse the direction to get next player
@@ -87,27 +98,37 @@ class Game:
             self.active_color = played_card.color
 
         # Special card effects
+        action = f"{player.name} played {played_card}"
         if played_card.value == "reverse":
             self._reverse_players_order()
+            action += " and reversed the direction"
 
         elif played_card.value == "snorer":
             self.skip_next = True
+            action += f" and skipped {self.players[(self.current_player_index + self.dir) % len(self.players)].name}"
 
         elif played_card.value == "grab":
             target_index = (self.current_player_index + self.dir) % len(self.players)
             target = self.players[target_index]
+            before = len(target.hand)
             for _ in range(3):
                 if not self.deck.cards and len(self.discard_pile) <= 1:
                     break
-                self.draw_card_for_player(target)
+                self.draw_card_for_player(target, penalty=True)
+            action += f". {target.name} drew {len(target.hand) - before}"
 
+        self._record(action)
         return True
     
-    def draw_card_for_player(self, player:Player):
+    def draw_card_for_player(self, player:Player, *, penalty=False):
         if not self.deck.cards:
             self.refill_deck()      
+        if not self.deck.cards:
+            self._record(f"{player.name} passed with no cards to draw")
         card = self.deck.draw_card()
         player.add_card(card)
+        if not penalty:
+            self._record(f"{player.name} drew a card")
         return card
     
     def take_turn(self):
@@ -140,10 +161,13 @@ class Game:
 
         return None
     
-    def start(self):
+    def start(self, *, record=False):
         self.deal_cards()
         self.start_discard_pile()
-        self.current_player_index = random.randrange(len(self.players))    
+        self.current_player_index = random.randrange(len(self.players))
+        self.recording = record
+        self.replay.clear()
+        self._record(f"{self.get_current_player().name} starts")
 
     def play_game(self):
         while self.has_winner() is None:

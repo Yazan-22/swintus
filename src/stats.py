@@ -6,9 +6,11 @@ from pathlib import Path
 HISTORY = Path.home() / ".swintus" / "history.jsonl"
 
 
-def save_result(names, winner, mode, path=HISTORY):
+def save_result(names, winner, mode, path=HISTORY, *, replay=None):
     record = dict(time=datetime.now().isoformat(timespec="seconds"),
                   players=names, winner=winner, mode=mode)
+    if replay:
+        record["replay"] = replay
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as file:
         file.write(json.dumps(record) + "\n")

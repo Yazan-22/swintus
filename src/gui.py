@@ -6,6 +6,7 @@ from tkinter import messagebox, ttk
 from .stats import load_history, save_result, player_trend
 from .tutorial import Tutorial
 from .sound import play_sound
+from .card import Card
 
 from .game import Game
 from .bot import Bot, DIFFICULTIES
@@ -381,13 +382,103 @@ class SwintusGUI:
         for col, width in zip(columns, (145, 110, 125, 185)):
             rows.heading(col, text=col)
             rows.column(col, width=width)
-        for row in reversed(history):
-            rows.insert("", "end", values=(row["time"].replace("T", " "), row["mode"],
+        for i, row in enumerate(reversed(history)):
+            rows.insert("", "end", iid=str(i), values=(row["time"].replace("T", " "), row["mode"],
                                            row["winner"], ", ".join(row["players"])))
         scroll = ttk.Scrollbar(table, command=rows.yview)
         rows.config(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         rows.pack(fill="both", expand=True)
+
+        def watch(event=None):
+            selection = rows.selection()
+            if selection:
+                self._watch_replay(window, history[-1 - int(selection[0])])
+
+        rows.selection_set("0")
+        rows.bind("<Double-1>", watch)
+        self._button(window, "Replay selected game", watch, bg=GOLD, fg=BG).pack(pady=(0, 10))
+
+    def _watch_replay(self, parent, record):
+        frames = record.get("replay")
+        if not frames:
+            messagebox.showinfo("Replay", "This game predates replay recording.", parent=parent)
+            return
+        window = tk.Toplevel(parent, bg=BG)
+        window.title("Replay  |  " + record["time"].replace("T", " "))
+        window.transient(parent)
+        heading = tk.Label(window, bg=BG, fg=GOLD, font=("Arial", 13, "bold"), wraplength=480)
+        heading.pack(padx=16, pady=12)
+        card = PlayingCard(window, large=True)
+        card.pack()
+        details = tk.Label(window, bg=BG, fg=TEXT, wraplength=480)
+        details.pack(pady=10)
+        controls = tk.Frame(window, bg=BG)
+        controls.pack(padx=12, pady=12)
+        position = 0
+        job = None
+
+        def render():
+            frame = frames[position]
+            last = position == len(frames) - 1
+            title = frame["action"] + (f"  •  {record['winner']} wins!" if last else "")
+            heading.config(text=f"{position + 1} / {len(frames)}    {title}")
+            card.paint(Card(*frame["top"]), active_color=frame["color"])
+            counts = "   •   ".join(f"{p} ({n})" for p, n in zip(record["players"], frame["counts"]))
+            direction = "Clockwise" if frame["direction"] == 1 else "Counterclockwise"
+            details.config(text=f"{direction}    •    {frame['deck']} in draw pile\n{counts}")
+            previous.config(state="normal" if position else "disabled")
+            forward.config(state="disabled" if last else "normal")
+
+        def pause():
+            nonlocal job
+            if job is not None:
+                window.after_cancel(job)
+                job = None
+            play.config(text="Play")
+
+        def step(delta):
+            nonlocal position
+            pause()
+            position = max(0, min(position + delta, len(frames) - 1))
+            render()
+
+        def tick():
+            nonlocal job, position
+            job = None
+            position += 1
+            render()
+            schedule()
+
+        def schedule():
+            nonlocal job
+            if position == len(frames) - 1:
+                pause()
+                return
+            play.config(text="Pause")
+            job = window.after(int(1200 / float(speed.get()[:-1])), tick)
+
+        def toggle():
+            if job is not None:
+                pause()
+                return
+            if position == len(frames) - 1:
+                step(-position)
+            schedule()
+
+        previous = self._button(controls, "Previous", lambda: step(-1))
+        play = self._button(controls, "Play", toggle, bg=GREEN, fg=BG, width=6)
+        forward = self._button(controls, "Next", lambda: step(1))
+        speed = ttk.Combobox(controls, values=("0.5x", "1x", "2x", "4x"), state="readonly", width=5)
+        speed.set("1x")
+        for control in (previous, play, forward, speed):
+            control.pack(side="left", padx=4)
+        def cleanup(event):
+            if event.widget is window and job is not None:
+                window.after_cancel(job)
+
+        window.bind("<Destroy>", cleanup)
+        render()
 
     def _add_player(self):
         if len(self.player_vars) < MAX_PLAYERS:
@@ -426,7 +517,7 @@ class SwintusGUI:
         while len(self.game.deck.cards) < cards_needed:
             self.game.deck.create_deck()
 
-        self.game.start()
+        self.game.start(record=True)
         self._cue("deal")
         self.last_top = None
         self.game_over = False
@@ -684,7 +775,7 @@ class SwintusGUI:
         if mode == "PvE":
             mode += " / " + self.difficulty.get()
         try:
-            save_result([p.name for p in self.game.players], winner.name, mode)
+            save_result([p.name for p in self.game.players], winner.name, mode, replay=self.game.replay)
         except OSError as error:
             messagebox.showwarning("Result could not be saved", str(error))
         if self.bot_job is not None:
