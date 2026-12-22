@@ -2,7 +2,8 @@ import tkinter as tk
 import os
 import queue
 import threading
-from tkinter import messagebox
+from tkinter import messagebox, ttk
+from .stats import load_history, save_result, player_trend
 
 from .game import Game
 from .bot import Bot, DIFFICULTIES
@@ -233,6 +234,71 @@ class SwintusGUI:
             text=f"{len(self.player_vars)} players selected  •  {CARDS_PER_PLAYER} cards each  •  2–{MAX_PLAYERS} players supported",
             bg=BG, fg=MUTED, font=("Arial", 10),
         ).pack(pady=20)
+
+        extras = tk.Frame(self.screen, bg=BG)
+        extras.pack(pady=(0, 12))
+        self._button(extras, "Statistics", self._show_stats).pack(side="left", padx=4)
+
+    def _show_stats(self):
+        try:
+            history = load_history()
+        except OSError as error:
+            messagebox.showwarning("Statistics", str(error))
+            return
+        if not history:
+            messagebox.showinfo("Statistics", "Finish a game to see your results here.")
+            return
+        window = tk.Toplevel(self.root, bg=BG)
+        window.title("Game statistics")
+        window.transient(self.root)
+        names = sorted({name for row in history for name in row["players"]})
+        selector = ttk.Combobox(window, values=names, state="readonly")
+        selector.set(history[-1]["players"][0])
+        selector.pack(pady=(14, 6))
+        summary = tk.Label(window, bg=BG, fg=GOLD, font=("Arial", 13, "bold"))
+        summary.pack()
+        plot = tk.Canvas(window, width=580, height=198, bg=PANEL, highlightthickness=0)
+        plot.pack(padx=12, pady=10)
+
+        def update_chart(event=None):
+            wins, rates = player_trend(history, selector.get())
+            total = len(rates)
+            summary.config(text=f"{total} games    {wins} wins    {total-wins} losses    "
+                                f"{rates[-1]:.1f}% win rate")
+            plot.delete("all")
+            split = 20 + 540 * wins / total
+            plot.create_rectangle(20, 12, 560, 28, fill=CARD_COLORS["red"], width=0)
+            plot.create_rectangle(20, 12, split, 28, fill=GREEN, width=0)
+            plot.create_text(20, 42, text="Wins", fill=GREEN, anchor="w")
+            plot.create_text(560, 42, text="Losses", fill="#ff98a4", anchor="e")
+            for value in (0, 50, 100):
+                y = 160 - value
+                plot.create_text(46, y, text=f"{value}%", fill=MUTED, anchor="e")
+                plot.create_line(54, y, 560, y, fill=BORDER)
+            points = [(54 + 506*i/max(1, total-1), 160-rate) for i, rate in enumerate(rates)]
+            if total > 1:
+                plot.create_line(*points, fill=GOLD, width=2)
+            x, y = points[-1]
+            plot.create_oval(x-4, y-4, x+4, y+4, fill=GOLD)
+            plot.create_text(290, 182, text="Cumulative win rate by game (oldest to newest)", fill=TEXT)
+
+        selector.bind("<<ComboboxSelected>>", update_chart)
+        update_chart()
+        tk.Label(window, text="All games   /   newest first", bg=BG, fg=TEXT).pack()
+        table = tk.Frame(window)
+        table.pack(fill="both", expand=True, padx=12, pady=10)
+        columns = ("Played", "Mode", "Winner", "Players")
+        rows = ttk.Treeview(table, columns=columns, show="headings", height=8)
+        for col, width in zip(columns, (145, 110, 125, 185)):
+            rows.heading(col, text=col)
+            rows.column(col, width=width)
+        for row in reversed(history):
+            rows.insert("", "end", values=(row["time"].replace("T", " "), row["mode"],
+                                           row["winner"], ", ".join(row["players"])))
+        scroll = ttk.Scrollbar(table, command=rows.yview)
+        rows.config(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        rows.pack(fill="both", expand=True)
 
     def _add_player(self):
         if len(self.player_vars) < MAX_PLAYERS:
@@ -494,7 +560,16 @@ class SwintusGUI:
         self.bot_job = self.root.after(100, poll)
 
     def _finish_game(self, winner):
+        if self.game_over:
+            return
         self.game_over = True
+        mode = self.mode.get()
+        if mode == "PvE":
+            mode += " / " + self.difficulty.get()
+        try:
+            save_result([p.name for p in self.game.players], winner.name, mode)
+        except OSError as error:
+            messagebox.showwarning("Result could not be saved", str(error))
         if self.bot_job is not None:
             self.root.after_cancel(self.bot_job)
             self.bot_job = None

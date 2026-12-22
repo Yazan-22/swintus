@@ -353,6 +353,12 @@ These levels work offline.
 - **Medium** (default) saves wilds, favors skips and grabs, and prefers common colors.
 - **Hard** considers turn direction and opponent hand sizes, tries to keep players
   with one or two cards from winning, and plans follow-up moves.
+
+Open **Statistics** on the setup screen for a history of completed games.
+Select a player to see wins, losses, a win/loss bar and a cumulative win-rate graph.
+Results are grouped by exact player name across modes, including bots. Use distinct
+names to track different opponents. History stays on this computer in
+`~/.swintus/history.jsonl`. Leaving a round early does not count.
 Install the configuration dependency with `python -m pip install python-dotenv`.
 HTTPS requests use the standard library urllib module.
 
