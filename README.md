@@ -359,6 +359,10 @@ Select a player to see wins, losses, a win/loss bar and a cumulative win-rate gr
 Results are grouped by exact player name across modes, including bots. Use distinct
 names to track different opponents. History stays on this computer in
 `~/.swintus/history.jsonl`. Leaving a round early does not count.
+
+Choose **Tutorial** on the setup screen for a seven-step practice round.
+Click cards, draw, skip the coach and choose a wild color. You can retry
+mistakes, restart or return to setup at any time. Practice never affects statistics.
 Install the configuration dependency with `python -m pip install python-dotenv`.
 HTTPS requests use the standard library urllib module.
 

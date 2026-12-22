@@ -4,6 +4,7 @@ import queue
 import threading
 from tkinter import messagebox, ttk
 from .stats import load_history, save_result, player_trend
+from .tutorial import Tutorial
 
 from .game import Game
 from .bot import Bot, DIFFICULTIES
@@ -236,8 +237,55 @@ class SwintusGUI:
         ).pack(pady=20)
 
         extras = tk.Frame(self.screen, bg=BG)
-        extras.pack(pady=(0, 12))
+        extras.pack(before=panel, pady=(0, 12))
         self._button(extras, "Statistics", self._show_stats).pack(side="left", padx=4)
+        self._button(extras, "Tutorial", self._start_tutorial, bg=GREEN, fg=BG).pack(side="left", padx=4)
+
+    def _start_tutorial(self):
+        self.practice = Tutorial()
+        self._show_lesson()
+
+    def _show_lesson(self):
+        self._clear_screen()
+        lesson = self.practice
+        page = self.screen
+        bar = tk.Frame(page, bg=BG)
+        bar.pack(fill="x", padx=14, pady=10)
+        self._button(bar, "Back to setup", self._show_setup).pack(side="left")
+        self._button(bar, "Restart", self._start_tutorial).pack(side="right")
+        if lesson.complete:
+            tk.Label(page, text="You won the practice round!", bg=BG, fg=GREEN,
+                     font=("Arial", 18, "bold")).pack(pady=25)
+            self._button(page, "Set up a game", self._show_setup, bg=GOLD, fg=BG).pack()
+            return
+        tk.Label(page, text=f"Practice   {lesson.step+1} / {len(lesson.hints)}",
+                 bg=BG, fg=GOLD, font=("Arial", 14, "bold")).pack()
+        tk.Label(page, text=lesson.hints[lesson.step], bg=BG, fg=TEXT,
+                 wraplength=420, font=("Arial", 12)).pack(pady=8)
+        table = tk.Frame(page, bg=PANEL)
+        table.pack(fill="x")
+        tk.Label(table, text="Top card", bg=PANEL, fg=MUTED).pack()
+        PlayingCard(table, lesson.game.discard_pile[-1]).pack()
+        feedback = tk.Label(page, bg=BG, fg=GOLD, wraplength=420)
+        feedback.pack(pady=4)
+
+        def move(card=None):
+            color = None
+            if card and card.value == "color_change":
+                color = self._choose_color()
+                if color is None:
+                    return
+            hint = lesson.act(card, color)
+            if hint:
+                feedback.config(text=hint)
+            else:
+                self._show_lesson()
+
+        hand = tk.Frame(page, bg=BG)
+        hand.pack()
+        for card in lesson.player.hand:
+            PlayingCard(hand, card, command=lambda c=card: move(c)).pack(side="left", padx=3)
+        self._button(page, "Draw a card", move, bg=GOLD, fg=BG).pack(pady=8)
 
     def _show_stats(self):
         try:
