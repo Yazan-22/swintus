@@ -363,6 +363,13 @@ names to track different opponents. History stays on this computer in
 Choose **Tutorial** on the setup screen for a seven-step practice round.
 Click cards, draw, skip the coach and choose a wild color. You can retry
 mistakes, restart or return to setup at any time. Practice never affects statistics.
+
+Use **Motion** and **Sound** on the setup screen to turn effects on or off
+for this session. You can also mute sound during a round. Cards slide into
+your hand and onto the discard pile. The table shows direction, draw pile size,
+bot levels and last-card warnings. Windows plays five locally generated cues
+for deals, draws, regular plays, special cards and wins. Other platforms use
+the Tk system bell.
 Install the configuration dependency with `python -m pip install python-dotenv`.
 HTTPS requests use the standard library urllib module.
 
