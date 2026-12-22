@@ -367,6 +367,13 @@ Each new result includes the public discard, active color, direction, deck
 size and hand counts after each action. Drawn cards stay private. Older
 results still count toward statistics and have no replay.
 
+On a human turn, click **Hint** to get a suggested play and an explanation.
+The advisor considers legal moves, follow-up options and opponents close to
+winning. Draw odds assume all unseen cards are equally likely, including
+cards held by opponents. The estimate uses the deck composition, visible
+discards and your hand. When the pile is empty, the calculation uses only
+cards that will be reshuffled. Hints never play a card for you.
+
 Choose **Tutorial** on the setup screen for a seven-step practice round.
 Click cards, draw, skip the coach and choose a wild color. You can retry
 mistakes, restart or return to setup at any time. Practice never affects statistics.

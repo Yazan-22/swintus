@@ -7,6 +7,7 @@ from .stats import load_history, save_result, player_trend
 from .tutorial import Tutorial
 from .sound import play_sound
 from .card import Card
+from .analysis import hint
 
 from .game import Game
 from .bot import Bot, DIFFICULTIES
@@ -524,6 +525,11 @@ class SwintusGUI:
         self._build_game_screen()
         self.refresh_gui()
 
+    def _show_hint(self):
+        if self.game_over or self.bot_busy or isinstance(self.game.get_current_player(), Bot):
+            return
+        messagebox.showinfo("Move analysis", hint(self.game), parent=self.root)
+
     def _build_game_screen(self):
         self._clear_screen()
         page = tk.Frame(self.screen, bg=BG)
@@ -545,6 +551,8 @@ class SwintusGUI:
         self._button(
             header, "NEW GAME", self._show_setup, bg=PANEL_LIGHT,
         ).pack(side="right", padx=(12, 0))
+        self.hint_button = self._button(header, "Hint", self._show_hint, bg=GREEN, fg=BG)
+        self.hint_button.pack(side="right")
         tk.Checkbutton(header, text="Sound", variable=self.sound_on, bg=BG, fg=TEXT,
                        selectcolor=PANEL_LIGHT, activebackground=BG,
                        activeforeground=GREEN).pack(side="right", padx=8)
@@ -670,6 +678,7 @@ class SwintusGUI:
 
     def refresh_gui(self, notice=None, drew=False):
         current = self.game.get_current_player()
+        self.hint_button.config(state="disabled" if self.game_over or isinstance(current, Bot) else "normal")
         top_card = self.game.discard_pile[-1]
         self._draw_player_tiles()
         self.discard_label.paint(top_card, active_color=self.game.active_color)

@@ -94,3 +94,14 @@ def test_cancel_wild_preserves_hand_and_turn(app, monkeypatch):
     assert player.hand == [wild]
     assert app.game.get_current_player() is player
     gui.save_result.assert_not_called()
+
+
+def test_hint_only_on_human_turns(app):
+    app.mode.set("PvE")
+    app._start_game()
+    app.game.current_player_index = 1
+    app._show_hint()
+    gui.messagebox.showinfo.assert_not_called()
+    app.game.current_player_index = 0
+    app._show_hint()
+    assert "playable draw" in gui.messagebox.showinfo.call_args.args[1]
